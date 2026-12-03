@@ -60,7 +60,7 @@ Import a Hardhat test key printed by `npm run chain` into a throwaway wallet pro
 ```bash
 export DEPLOYER_PRIVATE_KEY=0x...
 export FACTORY_OWNER=0x...       # optional: a multisig already deployed on Base
-npm run deploy                   # lists all seven stocks, then offers ownership to FACTORY_OWNER
+npm run deploy                   # lists every stock in lib/stocks.ts, then offers ownership to FACTORY_OWNER
 export ETHERSCAN_API_KEY=...     # optional: adds Basescan; Sourcify needs no key
 npm run verify:source            # run again as vaults are created
 ```

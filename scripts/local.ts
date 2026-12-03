@@ -14,7 +14,7 @@ const sequencer = await viem.deployContract("MockFeed", [0, 0n, now - 86_400n]);
 const router = await viem.deployContract("MockRouter", [FACTORY, usdc.address]);
 const factory = await viem.deployContract("TrancheFactory", [usdc.address, sequencer.address, owner.account.address]);
 
-const prices: [string, number][] = [["NVDA", 161], ["AAPL", 350], ["TSLA", 384], ["GOOGL", 283], ["AMZN", 256], ["META", 597], ["MSFT", 494]];
+const prices: [string, number][] = [["NVDA", 161], ["AAPL", 350], ["TSLA", 384], ["GOOGL", 283], ["AMZN", 256], ["META", 597], ["MSFT", 494], ["MSTR", 74], ["SNDK", 787], ["SPCX", 140]];
 const stocks: Record<string, { token: string; feed: string; pool: string }> = {};
 for (const [ticker, price] of prices) {
   const token = await viem.deployContract("MockToken", [ticker, `${ticker}c`, 8]);

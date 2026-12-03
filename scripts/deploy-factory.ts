@@ -13,7 +13,7 @@ type Deployment = { chainId: number; deployer: Address; factory: Address; tx: Ha
 export async function deployFactory(
   viem: HardhatViemHelpers,
   o: {
-    usdc: Address; sequencer: Address; listings: ListingInput[]; owner?: Address;
+    usdc: Address; sequencer: Address; listings: ListingInput[]; owner?: Address; ownerIsWallet?: boolean;
     record: string; confirmations?: number; log?: (s: string) => void;
   },
 ) {
@@ -23,8 +23,12 @@ export async function deployFactory(
   const me = wallet.account.address;
   const client = await viem.getPublicClient();
   const chainId = await client.getChainId();
-  if (o.owner && !(await client.getCode({ address: o.owner }))) {
-    throw new Error(`FACTORY_OWNER ${o.owner} has no code on this chain. Deploy the multisig first.`);
+  // A wrong address here loses the factory, so a plain wallet owner must be asked for by name.
+  if (o.owner && !o.ownerIsWallet && !(await client.getCode({ address: o.owner }))) {
+    throw new Error(
+      `FACTORY_OWNER ${o.owner} has no code on this chain. Deploy the multisig first, ` +
+        `or set FACTORY_OWNER_IS_WALLET=1 if it is a normal wallet you control.`,
+    );
   }
 
   let r: Deployment;

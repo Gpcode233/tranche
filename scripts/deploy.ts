@@ -29,6 +29,7 @@ console.log(`Deployer ${wallet.account.address}, ${formatEther(balance)} ETH; fu
 if (balance < want) console.warn("Balance is below that estimate. A partial run can be resumed.");
 
 const factory = await deployFactory(viem, {
-  usdc: USDC, sequencer: SEQUENCER_FEED, listings, owner: owner as Address | undefined, record: "deployments/base.json", confirmations: 2,
+  usdc: USDC, sequencer: SEQUENCER_FEED, listings, owner: owner as Address | undefined,
+  ownerIsWallet: process.env.FACTORY_OWNER_IS_WALLET === "1", record: "deployments/base.json", confirmations: 2,
 });
 console.log(`\nSet in hosting:\nNEXT_PUBLIC_FACTORY=${factory}`);

@@ -21,6 +21,9 @@ export const STOCKS: Stock[] = [
   { ticker: "AMZN", name: "Amazon", token: "0xb200000000000000000000d9192b6B456483C2E8", feed: "0x06A8E4b3aBB3B7543d8396FB2B763d22820cB295", pool: "0x532e0F46d1e528507FC9454d5847C231f23bDDf6", color: "#ffb3c4" },
   { ticker: "META", name: "Meta", token: "0xb2000000000000000000008bC8786B856E61707C", feed: "0x6526aE6797A76123638b863AeE4dD27Ba4E4b27D", pool: "0xd072410fa13D242e1d53721Bcf7AF02e3455DC96", color: "#1fa89a" },
   { ticker: "MSFT", name: "Microsoft", token: "0xB200000000000000000000Ab99cFa739E253872B", feed: "0xeB10A6c9aa7E537aEd766C08c35Dae35B321b18c", pool: "0x2740C0faAb738F6e346e545fDE02aEF9B1A01ee7", color: "#c9c2ae" },
+  { ticker: "MSTR", name: "Strategy", token: "0xb2000000000000000000004884b426556b92883d", feed: "0xB3cE282CD188b35DA0E38D8Bc7d58e33173D202a", pool: "0x66DCd42E6314B287110922AE36cB2a8bdEECc153", color: "#ff9f43" },
+  { ticker: "SNDK", name: "SanDisk", token: "0xb200000000000000000000397293Cb8cda9a10c5", feed: "0x388b0dC46C0Fb05A74BeE0994fa5b02c6Fcca2eA", pool: "0x2836e062a3fe75943a7F4A552E2365b98E414E75", color: "#7b8cff" },
+  { ticker: "SPCX", name: "SpaceX", token: "0xb2000000000000000000007b9fcbd005511aCBd5", feed: "0x6A634B235903C4ad6376892180d6fF8612e3Fa68", pool: "0x880dB7Dda4407D99508574E680d067D1164B3cFE", color: "#e8d44d" },
 ];
 
 /** A local dev chain replaces the addresses, never the tickers. See scripts/local.ts. */
