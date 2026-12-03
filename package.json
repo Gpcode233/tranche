@@ -12,7 +12,8 @@
     "chain": "hardhat node",
     "seed": "hardhat run scripts/local.ts --network localhost",
     "verify:mainnet": "hardhat compile && tsx scripts/verify-mainnet.ts",
-    "deploy": "hardhat run scripts/deploy.ts",
+    "deploy": "hardhat --build-profile production run scripts/deploy.ts",
+    "verify:source": "hardhat --build-profile production run scripts/verify-source.ts --network base",
     "keeper": "hardhat run scripts/keeper.ts"
   },
   "dependencies": {
@@ -31,6 +32,7 @@
   "devDependencies": {
     "@nomicfoundation/hardhat-network-helpers": "^3.0.12",
     "@nomicfoundation/hardhat-node-test-runner": "^3.1.2",
+    "@nomicfoundation/hardhat-verify": "^3.1.5",
     "@nomicfoundation/hardhat-viem": "^3.1.0",
     "@nomicfoundation/hardhat-viem-assertions": "^3.1.5",
     "@openzeppelin/contracts": "^5.6.1",

@@ -58,8 +58,15 @@ Import a Hardhat test key printed by `npm run chain` into a throwaway wallet pro
 ## Deploy to Base
 
 ```bash
-DEPLOYER_PRIVATE_KEY=0x... npm run deploy   # lists all seven stocks
+export DEPLOYER_PRIVATE_KEY=0x...
+export FACTORY_OWNER=0x...       # optional: a multisig already deployed on Base
+npm run deploy                   # lists all seven stocks, then offers ownership to FACTORY_OWNER
+export ETHERSCAN_API_KEY=...     # optional: adds Basescan; Sourcify needs no key
+npm run verify:source            # run again as vaults are created
 ```
+
+The deployment is recorded in `deployments/base.json` as it is sent, and rerunning `npm run deploy`
+resumes it. Commit that file. Ownership moves only when the multisig calls `acceptOwnership()`.
 
 Put the printed `NEXT_PUBLIC_FACTORY` in your hosting environment. Set `NEXT_PUBLIC_BUILDER_CODE`
 so Base can attribute onchain usage to the app.

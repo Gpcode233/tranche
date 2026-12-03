@@ -13,6 +13,9 @@ export const factoryAbi = parseAbi([
 
 export const vaultAbi = parseAbi([
   "struct Holding { address token; uint256 balance; uint256 value; uint256 price; uint256 targetBps; uint256 currentBps; uint8 status; }",
+  "struct AssetConfig { address token; address feed; address pool; address router; int24 tickSpacing; uint16 weightBps; }",
+  "function assetCount() view returns (uint256)",
+  "function assetConfig(uint256 i) view returns (AssetConfig)",
   "function name() view returns (string)",
   "function symbol() view returns (string)",
   "function decimals() view returns (uint8)",

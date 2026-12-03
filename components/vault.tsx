@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { useConnection, useReadContract, useReadContracts } from "wagmi";
+import { useConfig, useConnection, useReadContract, useReadContracts } from "wagmi";
+import { getPublicClient } from "wagmi/actions";
 import { erc20Abi, formatUnits, isAddress, parseUnits, type Address } from "viem";
 import { factoryAbi, GUARD_TEXT, vaultAbi } from "@/lib/abi";
+import { planInKind, type InKindPlan, type Leg } from "@/lib/inkind";
 import { stockByToken } from "@/lib/stocks";
 import { CHAIN, explorer, FACTORY, isLocal, USDC } from "@/lib/wagmi";
-import { pct, short, usdc } from "@/lib/format";
+import { errorText, pct, short, usdc } from "@/lib/format";
 import { encodeStrategy } from "@/lib/strategy";
 import { cn } from "@/lib/cn";
 import { Slabs } from "./slabs";
@@ -48,7 +50,16 @@ function VaultView({ address }: { address: Address }) {
     contracts: FIELDS.map((functionName) => ({ address, abi: vaultAbi, functionName, chainId: CHAIN.id }) as const),
     query: { refetchInterval: 30_000 },
   });
-  if (q.isError) return <Panel className="p-6">Couldn’t load this index. <button type="button" className="link font-medium" onClick={() => q.refetch()}>Try again</button></Panel>;
+  // A dead price feed breaks these reads but not the in-kind exit, so keep that reachable.
+  // A refetch puts a never-loaded query back to pending; stay on this view so its result stays shown.
+  const [broken, setBroken] = useState(false);
+  if (q.isError && !broken) setBroken(true);
+  if (q.isError || (broken && !q.data)) return (
+    <div className="space-y-6">
+      <Panel className="p-6">Couldn’t load this index. <button type="button" className="link font-medium" onClick={() => q.refetch()}>Try again</button></Panel>
+      <Rescue address={address} me={ready ? me : undefined} />
+    </div>
+  );
   if (!q.data) return <div className="h-96 rounded-2xl bg-sunk" aria-busy="true" />;
 
   const [name, creator, driftBps, feeBps, guard, drift, canRebalance, [held, idle, nav], supply, last] = q.data as unknown as [
@@ -184,10 +195,6 @@ function Position({ address, me, paused, feeBps, held }: {
     setDone(null);
     if (await tx.run("redeem", { address, abi: vaultAbi, functionName: "redeemMin", args: [part, me!, me!, preview.data!, expiry()] })) setDone("Done. Your USDC is in your wallet.");
   };
-  const inKind = async () => {
-    setDone(null);
-    if (await tx.run("kind", { address, abi: vaultAbi, functionName: "redeemInKind", args: [part, me!, me!, 0n] })) setDone("Done. Your stocks are in your wallet.");
-  };
 
   return (
     <Panel className="p-5 sm:p-6 lg:sticky lg:top-24">
@@ -234,10 +241,7 @@ function Position({ address, me, paused, feeBps, held }: {
                   <Button className="w-full" disabled={paused || preview.data === undefined || part === 0n || !!tx.busy} onClick={redeem}>{tx.busy === "redeem" ? "Selling" : "Take out as USDC"}</Button>
                   <p className="num mt-2 text-sm text-muted">{paused ? "Paused until prices agree." : part > 0n && preview.data !== undefined ? `You get at least ${usdc(preview.data)}.` : "Deposit first to take out."}</p>
                 </div>
-                <div>
-                  <Button variant="outline" className="w-full" disabled={part === 0n || !!tx.busy} onClick={inKind}>{tx.busy === "kind" ? "Sending" : "Take out as stocks"}</Button>
-                  <p className="mt-2 text-sm text-muted">Your exact slice, no swap. Not stopped by the breaker.</p>
-                </div>
+                <InKind key={`${me}-${part}`} address={address} me={me} part={part} tx={tx} onDone={setDone} />
               </>
             )}
           </>
@@ -248,5 +252,86 @@ function Position({ address, me, paused, feeBps, held }: {
         </div>
       </div>
     </Panel>
+  );
+}
+
+/** Shown when prices can't be read. Uses only balances, like the contract's own in-kind exit. */
+function Rescue({ address, me }: { address: Address; me?: Address }) {
+  const tx = useTx();
+  const [done, setDone] = useState<string | null>(null);
+  const shares = useReadContract({ address, abi: vaultAbi, functionName: "balanceOf", args: [me!], chainId: CHAIN.id, query: { enabled: !!me } });
+  return (
+    <Panel className="max-w-md space-y-4 p-6">
+      <h2 className="text-2xl">Own a share?</h2>
+      <p className="text-muted">You can still take out your stocks. That needs no prices.</p>
+      {!me ? <ConnectButton size="md" variant="primary" className="w-full" />
+        : <InKind key={`${me}-${shares.data}`} address={address} me={me} part={shares.data ?? 0n} tx={tx} onDone={setDone} />}
+      {me && shares.data === 0n && <p className="text-sm text-muted">This wallet has no share in this index.</p>}
+      <div aria-live="polite">
+        {done && <p className="rounded-lg bg-sunk p-3 font-medium">{done}</p>}
+        {tx.error && <p className="text-sm font-medium">{tx.error}</p>}
+      </div>
+    </Panel>
+  );
+}
+
+/** Keyed by wallet and amount, so a plan never outlives what it was made for. */
+function InKind({ address, me, part, tx, onDone }: {
+  address: Address; me: Address; part: bigint; tx: ReturnType<typeof useTx>; onDone: (text: string | null) => void;
+}) {
+  const config = useConfig();
+  const [checking, setChecking] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [plan, setPlan] = useState<InKindPlan | null>(null);
+  const [agreed, setAgreed] = useState(false);
+  const label = (l: Leg) => (l.token.toLowerCase() === USDC.toLowerCase() ? "USDC" : stockByToken(l.token)?.ticker ?? short(l.token));
+  const names = (legs: Leg[]) => new Intl.ListFormat("en").format(legs.map(label));
+
+  const go = async () => {
+    onDone(null);
+    setProblem(null);
+    setChecking(true);
+    let next: InKindPlan;
+    try {
+      next = await planInKind(getPublicClient(config, { chainId: CHAIN.id })!, { vault: address, usdc: USDC, me, shares: part });
+    } catch (e) {
+      setProblem(errorText(e));
+      return;
+    } finally {
+      setChecking(false);
+    }
+    // Forfeiting needs a yes to exactly these tokens. If the list changed, ask again.
+    if (next.mask !== 0n && !(agreed && plan?.mask === next.mask)) {
+      setPlan(next);
+      setAgreed(false);
+      return;
+    }
+    if (await tx.run("kind", { address, abi: vaultAbi, functionName: "redeemInKind", args: [part, me, me, next.mask] })) {
+      onDone(next.mask === 0n ? "Done. Your stocks are in your wallet." : `Done. ${names(next.kept)} sent. ${names(next.skipped)} forfeited.`);
+      setPlan(null);
+      setAgreed(false);
+    }
+  };
+
+  return (
+    <div>
+      {plan && (
+        <div role="alert" className="mb-3 space-y-3 rounded-2xl border border-line bg-sunk p-4 text-sm">
+          <p className="font-medium">{names(plan.skipped)} can’t be sent to your wallet right now.</p>
+          <p>You can leave with {names(plan.kept)}, but you permanently give up the {names(plan.skipped)} in the part you take out. It goes to the other holders and can’t be claimed later.</p>
+          <p>If the freeze is temporary, waiting keeps everything. If only your wallet is blocked, moving your share to another wallet may work.</p>
+          <label className="flex min-h-11 items-center gap-3 font-medium">
+            <input type="checkbox" className="size-5 shrink-0" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+            Give up my {names(plan.skipped)} permanently
+          </label>
+          <Button size="sm" variant="outline" className="w-full" onClick={() => { setPlan(null); setAgreed(false); }}>Keep my share</Button>
+        </div>
+      )}
+      <Button variant="outline" className="h-auto min-h-11 w-full whitespace-normal" disabled={part === 0n || checking || !!tx.busy || (!!plan && !agreed)} onClick={go}>
+        {tx.busy === "kind" ? "Sending" : checking ? "Checking" : plan ? `Take out without ${names(plan.skipped)}` : "Take out as stocks"}
+      </Button>
+      <p className="mt-2 text-sm text-muted">Your exact slice, no swap. Not stopped by the breaker.</p>
+      {problem && <p role="alert" className="mt-2 text-sm font-medium">{problem}</p>}
+    </div>
   );
 }
